@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RealScan — AI Image Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a26;
+    --border: #2a2a3f;
+    --accent: #00ffa3;
+    --accent2: #ff3d6e;
+    --accent3: #7c6aff;
+    --text: #e8e8f0;
+    --muted: #6b6b88;
+    --real: #00ffa3;
+    --ai: #ff3d6e;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,163,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,163,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 48px 24px; position: relative; z-index: 1; }
+
+  /* ── Header ── */
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 48px; }
+  .logo-mark {
+    width: 44px; height: 44px; background: var(--accent);
+    clip-path: polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    animation: pulse-logo 3s ease-in-out infinite;
+  }
+  @keyframes pulse-logo { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+  .logo-text { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .badge { margin-left: auto; font-family: 'Space Mono', monospace; font-size: 10px; color: var(--accent3); border: 1px solid var(--accent3); padding: 4px 10px; letter-spacing: 1px; }
+
+  /* ── Hero ── */
+  .hero { margin-bottom: 32px; }
+  .hero h1 { font-size: clamp(32px, 5.5vw, 60px); font-weight: 800; line-height: 1.05; letter-spacing: -2px; margin-bottom: 12px; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); font-size: 15px; max-width: 520px; line-height: 1.65; font-weight: 400; }
+
+  .co-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 32px; }
+  .co-tag { font-family: 'Space Mono', monospace; font-size: 10px; padding: 4px 10px; border: 1px solid var(--border); color: var(--muted); letter-spacing: 0.5px; }
+  .co-tag.active { border-color: var(--accent); color: var(--accent); background: rgba(0,255,163,0.06); }
+  .co-tag.gradcam { border-color: var(--accent3); color: var(--accent3); background: rgba(124,106,255,0.06); }
+
+  /* ── URL bar ── */
+  .url-bar { display: flex; border: 1px solid var(--border); margin-bottom: 16px; background: var(--surface); overflow: hidden; }
+  .url-label { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); padding: 10px 14px; background: var(--surface2); border-right: 1px solid var(--border); white-space: nowrap; display: flex; align-items: center; }
+  .url-input { flex: 1; font-family: 'Space Mono', monospace; font-size: 11px; background: transparent; border: none; color: var(--text); padding: 10px 14px; outline: none; }
+  .url-status { font-family: 'Space Mono', monospace; font-size: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 6px; color: var(--muted); border-left: 1px solid var(--border); cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+  .url-status:hover { color: var(--text); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
+  .status-dot.online  { background: var(--real); box-shadow: 0 0 6px var(--real); }
+  .status-dot.offline { background: var(--ai); }
+  .status-dot.checking { animation: blink-dot 0.8s infinite; background: var(--accent3); }
+  @keyframes blink-dot { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .error-msg { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--ai); padding: 10px 14px; border: 1px solid var(--ai); background: rgba(255,61,110,0.06); display: none; margin-bottom: 16px; }
+
+  /* ── Upload ── */
+  .upload-zone { border: 1.5px dashed var(--border); background: var(--surface); padding: 40px 24px; text-align: center; cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden; margin-bottom: 20px; }
+  .upload-zone::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,255,163,0.05) 0%, transparent 70%); opacity: 0; transition: opacity 0.3s; }
+  .upload-zone:hover { border-color: var(--accent); }
+  .upload-zone:hover::before { opacity: 1; }
+  .upload-zone.drag-over { border-color: var(--accent); background: rgba(0,255,163,0.04); }
+  .upload-icon { width: 48px; height: 48px; border: 1.5px solid var(--border); margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; transition: all 0.25s; }
+  .upload-zone:hover .upload-icon { border-color: var(--accent); }
+  .upload-icon svg { color: var(--muted); transition: color 0.25s; }
+  .upload-zone:hover .upload-icon svg { color: var(--accent); }
+  .upload-zone h3 { font-size: 17px; font-weight: 700; margin-bottom: 5px; }
+  .upload-zone p  { color: var(--muted); font-size: 12px; }
+  input[type="file"] { display: none; }
+
+  .scan-btn { width: 100%; padding: 13px; background: var(--accent); color: #0a0a0f; border: none; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 800; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; margin-top: 14px; display: none; }
+  .scan-btn:hover { background: #00e090; transform: translateY(-1px); }
+  .scan-btn:active { transform: translateY(0); }
+  .scan-btn.visible { display: block; }
+  .scan-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ── Main 3-column analysis grid ── */
+  .analysis-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+    opacity: 0; transform: translateY(16px); transition: all 0.4s ease;
+  }
+  .analysis-grid.visible { opacity: 1; transform: translateY(0); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); padding: 18px; }
+  .panel-label { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 1.5px; margin-bottom: 12px; }
+
+  .img-preview   { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--surface2); }
+  .img-placeholder { width: 100%; aspect-ratio: 1; background: var(--surface2); display: flex; align-items: center; justify-content: center; color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px; }
+
+  /* GradCAM panel */
+  .gradcam-panel { position: relative; }
+  .gradcam-wrap { position: relative; }
+  .gradcam-img  { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--surface2); }
+  .gradcam-placeholder { width: 100%; aspect-ratio: 1; background: var(--surface2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px; }
+  .gradcam-legend { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .legend-bar { flex: 1; height: 6px; background: linear-gradient(to right, #00f, #0ff, #0f0, #ff0, #f00); }
+  .legend-label { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--muted); white-space: nowrap; }
+
+  /* Verdict panel */
+  .verdict-panel { display: flex; flex-direction: column; }
+  .verdict-badge { font-size: 28px; font-weight: 800; letter-spacing: -1px; margin-bottom: 4px; transition: color 0.4s; }
+  .verdict-badge.real { color: var(--real); }
+  .verdict-badge.ai   { color: var(--ai); }
+  .verdict-badge.scanning { color: var(--muted); }
+  .verdict-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
+
+  .gauge-wrap { margin-bottom: 18px; }
+  .gauge-label { display: flex; justify-content: space-between; font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-bottom: 5px; }
+  .gauge-track { height: 6px; background: var(--surface2); border: 1px solid var(--border); overflow: hidden; }
+  .gauge-fill  { height: 100%; width: 0%; transition: width 1.2s cubic-bezier(0.4,0,0.2,1), background 0.4s; }
+
+  .signal-row { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+  .signal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .signal-name  { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--muted); }
+  .signal-value { font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; }
+  .signal-bar-track { height: 3px; background: var(--surface2); }
+  .signal-bar-fill  { height: 100%; width: 0%; transition: width 1.4s cubic-bezier(0.4,0,0.2,1); }
+
+  /* ── CO5 Compare ── */
+  .compare-section { opacity: 0; transform: translateY(16px); transition: all 0.4s ease 0.2s; margin-bottom: 40px; }
+  .compare-section.visible { opacity: 1; transform: translateY(0); }
+  .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .section-title  { font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+  .section-co     { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--accent3); border: 1px solid var(--accent3); padding: 2px 7px; }
+
+  .compare-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+  .compare-card { background: var(--surface); border: 1px solid var(--border); padding: 16px; }
+  .compare-card.winner { border-color: var(--accent); }
+  .compare-card-name { font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+  .compare-card-acc  { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .compare-card.winner .compare-card-acc { color: var(--accent); }
+  .compare-card:not(.winner) .compare-card-acc { color: var(--muted); }
+  .compare-card-desc { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .compare-acc-bar  { height: 3px; background: var(--surface2); margin-top: 10px; }
+  .compare-acc-fill { height: 100%; background: var(--accent3); transition: width 1.6s cubic-bezier(0.4,0,0.2,1); }
+  .compare-card.winner .compare-acc-fill { background: var(--accent); }
+
+  /* ── Scanning overlay ── */
+  .scanning-overlay { display: none; position: absolute; inset: 0; background: rgba(10,10,15,0.85); align-items: center; justify-content: center; z-index: 10; flex-direction: column; gap: 12px; }
+  .scanning-overlay.active { display: flex; }
+  .spinner { width: 36px; height: 36px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .scan-text { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--accent); letter-spacing: 1px; animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  footer { padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  footer p { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); }
+  .pipeline-tags { display: flex; gap: 6px; }
+  .ptag { font-family: 'Space Mono', monospace; font-size: 9px; color: var(--muted); border: 1px solid var(--border); padding: 3px 7px; }
+
+  @media (max-width: 700px) {
+    .analysis-grid { grid-template-columns: 1fr; }
+    .compare-grid  { grid-template-columns: 1fr; }
+    .hero h1 { letter-spacing: -1px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo-mark">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="10" r="4" fill="currentColor"/>
+        <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" fill="none"/>
+      </svg>
+    </div>
+    <div class="logo-text">Real<span>Scan</span></div>
+    <div class="badge">MAI417-3 · DEEP LEARNING</div>
+  </header>
+
+  <div class="hero">
+    <h1>Is this image<br/><em>AI-generated</em>?</h1>
+    <p>CNN + Autoencoder dual-signal pipeline with GradCAM explainability — see exactly which pixels triggered the decision.</p>
+  </div>
+
+  <div class="co-strip">
+    <div class="co-tag active">CO3 · CNN</div>
+    <div class="co-tag active">CO4 · AUTOENCODER</div>
+    <div class="co-tag active">CO1 · FEEDFORWARD</div>
+    <div class="co-tag active">CO2 · REGULARIZATION</div>
+    <div class="co-tag active">CO5 · ARCH COMPARE</div>
+    <div class="co-tag gradcam">GradCAM · EXPLAINABILITY</div>
+  </div>
+
+  <!-- Backend URL -->
+  <div class="url-bar">
+    <div class="url-label">BACKEND</div>
+    <input class="url-input" id="backendUrl" type="text" value="http://localhost:5000"/>
+    <div class="url-status" id="statusBtn" onclick="checkHealth()">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">CHECK</span>
+    </div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <div class="upload-icon">
+      <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+      </svg>
+    </div>
+    <h3>Drop an image here</h3>
+    <p>JPG · PNG · WEBP — real photo or AI-generated</p>
+    <input type="file" id="fileInput" accept="image/*"/>
+  </div>
+
+  <button class="scan-btn" id="scanBtn">ANALYZE IMAGE →</button>
+
+  <!-- 3-column: Original | GradCAM | Results -->
+  <div class="analysis-grid" id="analysisGrid">
+
+    <!-- Col 1: Original image -->
+    <div class="panel" style="position:relative">
+      <div class="panel-label">ORIGINAL</div>
+      <div id="imgWrap"><div class="img-placeholder">NO IMAGE</div></div>
+      <div class="scanning-overlay" id="scanOverlay">
+        <div class="spinner"></div>
+        <div class="scan-text">ANALYZING...</div>
+      </div>
+    </div>
+
+    <!-- Col 2: GradCAM heatmap -->
+    <div class="panel gradcam-panel">
+      <div class="panel-label">GRADCAM HEATMAP · CO3</div>
+      <div class="gradcam-wrap" id="gradcamWrap">
+        <div class="gradcam-placeholder">
+          <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1" viewBox="0 0 24 24" style="color:var(--muted);opacity:0.4">
+            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <span>awaiting scan</span>
+        </div>
+      </div>
+      <div class="gradcam-legend">
+        <span class="legend-label">real</span>
+        <div class="legend-bar"></div>
+        <span class="legend-label">AI suspect</span>
+      </div>
+    </div>
+
+    <!-- Col 3: Scores -->
+    <div class="panel verdict-panel">
+      <div class="panel-label">RESULT</div>
+      <div class="verdict-badge scanning" id="verdictBadge">—</div>
+      <div class="verdict-sub" id="verdictSub">awaiting image</div>
+
+      <div class="gauge-wrap">
+        <div class="gauge-label"><span>REAL</span><span id="confLabel">—</span><span>AI</span></div>
+        <div class="gauge-track"><div class="gauge-fill" id="gaugeFill"></div></div>
+      </div>
+
+      <div class="signal-row">
+        <div class="signal-item">
+          <div class="signal-header">
+            <span class="signal-name">CNN CLASSIFIER · CO3</span>
+            <span class="signal-value" id="cnnVal" style="color:var(--accent3)">—</span>
+          </div>
+          <div class="signal-bar-track"><div class="signal-bar-fill" id="cnnBar" style="background:var(--accent3)"></div></div>
+        </div>
+        <div class="signal-item">
+          <div class="signal-header">
+            <span class="signal-name">AUTOENCODER ERROR · CO4</span>
+            <span class="signal-value" id="aeVal" style="color:var(--accent)">—</span>
+          </div>
+          <div class="signal-bar-track"><div class="signal-bar-fill" id="aeBar" style="background:var(--accent)"></div></div>
+        </div>
+        <div class="signal-item">
+          <div class="signal-header">
+            <span class="signal-name">DROPOUT RATE · CO2</span>
+            <span class="signal-value" id="dropVal" style="color:var(--accent2)">—</span>
+          </div>
+          <div class="signal-bar-track"><div class="signal-bar-fill" id="dropBar" style="background:var(--accent2)"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CO5 Architecture comparison -->
+  <div class="compare-section" id="compareSection">
+    <div class="section-header">
+      <div class="section-title">ARCHITECTURE COMPARISON</div>
+      <div class="section-co">CO5</div>
+    </div>
+    <div class="compare-grid">
+      <div class="compare-card">
+        <div class="compare-card-name">Shallow CNN only</div>
+        <div class="compare-card-acc" id="acc1">—</div>
+        <div class="compare-card-desc">2 conv layers, no autoencoder, no regularization</div>
+        <div class="compare-acc-bar"><div class="compare-acc-fill" id="bar1"></div></div>
+      </div>
+      <div class="compare-card">
+        <div class="compare-card-name">Autoencoder signal only</div>
+        <div class="compare-card-acc" id="acc2">—</div>
+        <div class="compare-card-desc">Reconstruction error threshold, no CNN head</div>
+        <div class="compare-acc-bar"><div class="compare-acc-fill" id="bar2"></div></div>
+      </div>
+      <div class="compare-card winner">
+        <div class="compare-card-name">CNN + Autoencoder ✦</div>
+        <div class="compare-card-acc" id="acc3">—</div>
+        <div class="compare-card-desc">Full pipeline with Dropout + L2 + GradCAM</div>
+        <div class="compare-acc-bar"><div class="compare-acc-fill" id="bar3"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>RealScan · MAI417-3 Deep Learning · Hackathon Demo</p>
+    <div class="pipeline-tags">
+      <div class="ptag">KERAS</div>
+      <div class="ptag">TENSORFLOW</div>
+      <div class="ptag">CIFAKE</div>
+      <div class="ptag">GRADCAM</div>
+    </div>
+  </footer>
+
+</div><!-- /container -->
+
+<script>
+  const uploadZone    = document.getElementById('uploadZone');
+  const fileInput     = document.getElementById('fileInput');
+  const scanBtn       = document.getElementById('scanBtn');
+  const analysisGrid  = document.getElementById('analysisGrid');
+  const compareSection = document.getElementById('compareSection');
+  const scanOverlay   = document.getElementById('scanOverlay');
+  const errorMsg      = document.getElementById('errorMsg');
+
+  let selectedFile = null;
+
+  function getBase() {
+    return document.getElementById('backendUrl').value.trim().replace(/\/$/, '');
+  }
+
+  // ── Health check ─────────────────────────────
+  async function checkHealth() {
+    const dot  = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    dot.className = 'status-dot checking';
+    text.textContent = 'CHECKING...';
+    try {
+      const res = await fetch(`${getBase()}/health`, { signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        dot.className = 'status-dot online';
+        text.textContent = 'ONLINE';
+        loadCompare();
+      } else {
+        throw new Error();
+      }
+    } catch {
+      dot.className = 'status-dot offline';
+      text.textContent = 'OFFLINE';
+    }
+  }
+
+  async function loadCompare() {
+    try {
+      const res = await fetch(`${getBase()}/compare`);
+      if (!res.ok) return;
+      const d = await res.json();
+      showCompare(d);
+    } catch {}
+  }
+
+  function showCompare(d) {
+    compareSection.classList.add('visible');
+    setTimeout(() => {
+      document.getElementById('acc1').textContent = d.shallow_cnn + '%';
+      document.getElementById('bar1').style.width  = d.shallow_cnn + '%';
+      document.getElementById('acc2').textContent = d.autoencoder + '%';
+      document.getElementById('bar2').style.width  = d.autoencoder + '%';
+      document.getElementById('acc3').textContent = d.combined + '%';
+      document.getElementById('bar3').style.width  = d.combined + '%';
+    }, 100);
+  }
+
+  checkHealth();
+
+  // ── File handling ─────────────────────────────
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault(); uploadZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) loadFile(f);
+  });
+  uploadZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+  function loadFile(file) {
+    selectedFile = file;
+    hideError();
+    const reader = new FileReader();
+    reader.onload = e => {
+      document.getElementById('imgWrap').innerHTML =
+        `<img src="${e.target.result}" class="img-preview"/>`;
+      // Reset GradCAM to placeholder
+      document.getElementById('gradcamWrap').innerHTML = `
+        <div class="gradcam-placeholder">
+          <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="1" viewBox="0 0 24 24" style="color:var(--muted);opacity:0.4">
+            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <span>scan to generate</span>
+        </div>`;
+      scanBtn.classList.add('visible');
+      analysisGrid.classList.add('visible');
+      resetSignals();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function resetSignals() {
+    document.getElementById('verdictBadge').className = 'verdict-badge scanning';
+    document.getElementById('verdictBadge').textContent = '—';
+    document.getElementById('verdictSub').textContent = 'ready to scan';
+    document.getElementById('confLabel').textContent = '—';
+    document.getElementById('gaugeFill').style.width = '0%';
+    ['cnnVal','aeVal','dropVal'].forEach(id => document.getElementById(id).textContent = '—');
+    ['cnnBar','aeBar','dropBar'].forEach(id => document.getElementById(id).style.width = '0%');
+  }
+
+  function hideError() { errorMsg.style.display = 'none'; }
+  function showError(msg) { errorMsg.textContent = '⚠ ' + msg; errorMsg.style.display = 'block'; }
+
+  // ── Analysis ─────────────────────────────────
+  scanBtn.addEventListener('click', () => { if (selectedFile) runAnalysis(selectedFile); });
+
+  async function runAnalysis(file) {
+    hideError();
+    scanOverlay.classList.add('active');
+    scanBtn.disabled = true;
+
+    const base64 = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload  = e => res(e.target.result.split(',')[1]);
+      r.onerror = () => rej(new Error('File read failed'));
+      r.readAsDataURL(file);
+    });
+
+    try {
+      const response = await fetch(`${getBase()}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: base64 })
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || `Server returned ${response.status}`);
+      }
+
+      const result = await response.json();
+      renderResults(result);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      scanOverlay.classList.remove('active');
+      scanBtn.disabled = false;
+    }
+  }
+
+  function renderResults(r) {
+    // Verdict
+    const isAI   = r.label === 'AI-Generated';
+    const verdict = document.getElementById('verdictBadge');
+    verdict.textContent  = r.label;
+    verdict.className    = 'verdict-badge ' + (isAI ? 'ai' : 'real');
+    document.getElementById('verdictSub').textContent  = r.reasoning || '';
+    document.getElementById('confLabel').textContent   = r.confidence + '%';
+
+    const gauge = document.getElementById('gaugeFill');
+    gauge.style.width      = (r.combined * 100) + '%';
+    gauge.style.background = isAI ? 'var(--ai)' : 'var(--real)';
+
+    // Signal bars
+    setTimeout(() => {
+      document.getElementById('cnnVal').textContent = r.cnn_score + '%';
+      document.getElementById('cnnBar').style.width  = r.cnn_score + '%';
+      document.getElementById('aeVal').textContent  = r.ae_error + '%';
+      document.getElementById('aeBar').style.width   = r.ae_error + '%';
+      document.getElementById('dropVal').textContent = '40%';
+      document.getElementById('dropBar').style.width  = '40%';
+    }, 100);
+
+    // GradCAM — display the heatmap overlay image
+    if (r.gradcam) {
+      const gradcamWrap = document.getElementById('gradcamWrap');
+      const img = new Image();
+      img.className = 'gradcam-img';
+      img.onload = () => {
+        gradcamWrap.innerHTML = '';
+        gradcamWrap.appendChild(img);
+      };
+      img.src = `data:image/png;base64,${r.gradcam}`;
+    }
+
+    // CO5 compare
+    setTimeout(() => loadCompare(), 600);
+  }
+</script>
+</body>
+</html>
